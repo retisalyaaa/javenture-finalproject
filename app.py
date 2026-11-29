@@ -73,9 +73,6 @@ def baca_csv(nama_file):
     return pd.read_csv(lokasi)
 
 tempat = baca_csv("tempat.csv")
-rating = baca_csv("rating_interactions.csv")
-pengguna = baca_csv("users_kaggle.csv")
-
 
 @lru_cache(maxsize=500)
 def cari_foto_destinasi(nama_wisata):
