@@ -128,42 +128,65 @@ def cari_foto_destinasi(nama_wisata):
     return None
 
 
+
 # HALAMAN DASHBOARD
 @app.route("/")
 def dashboard():
     return render_template("index.html")
 
 
+# API DASHBOARD
 @app.route("/api/dashboard")
 def data_dashboard():
-    """Mengirim Top 10 destinasi dan data peta."""
+    """Mengirim 10 destinasi pilihan dan data persebaran wisata."""
 
     try:
         # =====================================
-        # TOP 10 DESTINASI BERDASARKAN RATING
+        # 10 DESTINASI PILIHAN JAVENTURE
         # =====================================
 
-        top_destinations = tempat.copy()
+        destinasi_pilihan = [
+            "Malioboro",
+            "Candi Prambanan",
+            "Gembira Loka Zoo",
+            "Taman Pintar Yogyakarta",
+            "Taman Sari",
+            "The Palace of Yogyakarta (Keraton Yogyakarta)",
+            "Hutan Pinus Mangunan Dlingo",
+            "Candi Borobudur",
+            "Heha Sky View",
+            "Obelix Hills Sunset View"
+        ]
 
-        # Pastikan rating berupa angka
+        # Mengambil hanya destinasi pilihan
+        top_destinations = tempat[
+            tempat["nama"].isin(destinasi_pilihan)
+        ].copy()
+
+        # Memastikan rating berupa angka
         top_destinations["rating_tempat"] = pd.to_numeric(
             top_destinations["rating_tempat"],
             errors="coerce"
         )
 
-        # Urutkan hanya berdasarkan rating tertinggi
+        top_destinations["jumlah_penilaian"] = pd.to_numeric(
+            top_destinations["jumlah_penilaian"],
+            errors="coerce"
+        ).fillna(0)
+
+        # Mengurutkan berdasarkan rating tertinggi
         top_destinations = (
             top_destinations
             .dropna(subset=["rating_tempat"])
             .sort_values(
-                by="rating_tempat",
-                ascending=False,
+                by=["rating_tempat", "jumlah_penilaian"],
+                ascending=[False, False],
                 kind="stable"
             )
             .head(10)
         )
 
-        # Ubah menjadi list untuk dikirim sebagai JSON
+        # Menyiapkan data destinasi populer
         popular = []
 
         for _, row in top_destinations.iterrows():
@@ -194,7 +217,7 @@ def data_dashboard():
             ]
         ].copy()
 
-        # Pastikan koordinat dan rating berupa angka
+        # Memastikan koordinat dan rating berupa angka
         kolom_peta["latitude"] = pd.to_numeric(
             kolom_peta["latitude"],
             errors="coerce"
@@ -210,6 +233,7 @@ def data_dashboard():
             errors="coerce"
         )
 
+        # Menghapus data yang tidak memiliki koordinat
         kolom_peta = kolom_peta.dropna(
             subset=["latitude", "longitude"]
         )
@@ -625,24 +649,25 @@ def planner_recommendations():
             subset=["latitude", "longitude", "rating_tempat"]
         )
 
-        # Urutkan berdasarkan rating dan jumlah penilaian
-        hasil = hasil.sort_values(
-            by=["rating_tempat", "jumlah_penilaian"],
-            ascending=[False, False]
-        )
+        
+        # =====================================
+        # MEMILIH DESTINASI BERDASARKAN RATING
+        # DAN JARAK TERDEKAT
+        # =====================================
 
-        # PILIH DESTINASI SESUAI TOTAL BUDGET
         rekomendasi = []
         total_biaya = 0
 
+        kandidat = []
+
+        # Menyiapkan kandidat yang sesuai budget
         for _, baris in hasil.iterrows():
 
             harga_per_orang = int(baris["harga_tiket"])
             biaya_destinasi = harga_per_orang * travelers
 
-            if total_biaya + biaya_destinasi <= ticket_budget:
-
-                rekomendasi.append({
+            if biaya_destinasi <= ticket_budget:
+                kandidat.append({
                     "place_id": int(baris["place_id"]),
                     "nama": str(baris["nama"]),
                     "kategori": str(baris["kategori"]),
@@ -656,10 +681,78 @@ def planner_recommendations():
                     "deskripsi": str(baris["deskripsi"])
                 })
 
-                total_biaya += biaya_destinasi
+        # Destinasi pertama: rating tertinggi
+        if kandidat:
+            pertama = max(
+                kandidat,
+                key=lambda item: (
+                    item["rating"],
+                    item["jumlah_penilaian"]
+                )
+            )
 
-            if len(rekomendasi) == destination_count:
+            rekomendasi.append(pertama)
+            kandidat.remove(pertama)
+
+            total_biaya += (
+                pertama["harga_tiket"] * travelers
+            )
+
+        # Destinasi berikutnya: jarak terdekat
+        while kandidat and len(rekomendasi) < destination_count:
+
+            lokasi_sekarang = rekomendasi[-1]
+
+            # Pilih kandidat yang masih sesuai sisa budget
+            kandidat_terjangkau = [
+                item for item in kandidat
+                if total_biaya
+                + item["harga_tiket"] * travelers
+                <= ticket_budget
+            ]
+
+            if not kandidat_terjangkau:
                 break
+
+            # Cari destinasi terdekat
+            terdekat = min(
+                kandidat_terjangkau,
+                key=lambda item: (
+                    round(
+                        hitung_jarak(
+                            lokasi_sekarang["latitude"],
+                            lokasi_sekarang["longitude"],
+                            item["latitude"],
+                            item["longitude"]
+                        ),
+                        1
+                    ),
+                    -item["rating"],
+                    -item["jumlah_penilaian"]
+                )
+            )
+
+            rekomendasi.append(terdekat)
+            kandidat.remove(terdekat)
+
+            total_biaya += (
+                terdekat["harga_tiket"] * travelers
+            )
+
+        # Jika jumlah destinasi belum terpenuhi
+        if len(rekomendasi) < destination_count:
+            return jsonify({
+                "success": False,
+                "message": (
+                    f"Budget belum mencukupi atau "
+                    f"destinasi yang sesuai hanya "
+                    f"{len(rekomendasi)} tempat. "
+                    f"Coba tambah budget atau "
+                    f"kurangi jumlah destinasi."
+                ),
+                "available": len(rekomendasi)
+            }), 400
+
 
         # Jika budget tidak mencukupi
         if len(rekomendasi) < destination_count:

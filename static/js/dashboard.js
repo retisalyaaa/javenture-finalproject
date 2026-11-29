@@ -1,6 +1,19 @@
 
 const gambarDefault = "/static/img/hero-jogja.png";
 
+const fotoDestinasi = {
+    "Malioboro": "jalan-malioboro.jpg",
+    "Candi Prambanan": "prambanan.jpg",
+    "Gembira Loka Zoo": "gembira-loka.jpg",
+    "Taman Pintar Yogyakarta": "taman-pintar.jpg",
+    "Taman Sari": "taman-sari.jpg",
+    "The Palace of Yogyakarta (Keraton Yogyakarta)": "keraton.jpg",
+    "Hutan Pinus Mangunan Dlingo": "hutan-pinus.jpg",
+    "Candi Borobudur": "borobudur.jpg",
+    "Heha Sky View": "heha.jpg",
+    "Obelix Hills Sunset View": "obelix.jpg"
+};
+
 // Mengambil data dashboard dari Flask.
 async function muatDashboard() {
     try {
@@ -20,7 +33,6 @@ async function muatDashboard() {
         tampilkanDestinasi(data.populer);
         tampilkanPeta(data.peta);
 
-        // Hilangkan pesan error jika data berhasil dimuat
         document.getElementById("pesanError").textContent = "";
 
     } catch (error) {
@@ -32,48 +44,55 @@ async function muatDashboard() {
 }
 
 
-// Menampilkan kartu rekomendasi destinasi.
+// Menampilkan 10 destinasi populer dalam bentuk kartu ranking.
 function tampilkanDestinasi(destinasi) {
     const container = document.getElementById("destinationList");
-
     container.innerHTML = "";
 
-    destinasi.forEach((tempat, index) => {
+    destinasi.slice(0, 10).forEach((tempat, index) => {
         const kartu = document.createElement("article");
-
         kartu.className = "destination-card";
 
-        const foto = tempat.foto || gambarDefault;
+        const namaFile = fotoDestinasi[tempat.nama];
+        const foto = namaFile
+            ? `/static/img/${namaFile}`
+            : gambarDefault;
         const peringkat = index + 1;
 
+        const rating = Number(tempat.rating_tempat);
+        const jumlahPenilaian = Number(tempat.jumlah_penilaian);
+
         kartu.innerHTML = `
-            <img
-                src="${escapeHTML(foto)}"
-                alt="${escapeHTML(tempat.nama)}"
-                loading="lazy"
-                onerror="this.onerror=null; this.src='${gambarDefault}'"
-            >
+            <div class="destination-image">
+                <img
+                    src="${escapeHTML(foto)}"
+                    alt="${escapeHTML(tempat.nama)}"
+                    loading="lazy"
+                    onerror="this.onerror=null; this.src='${gambarDefault}'"
+                >
+
+                <span class="rank-badge ${peringkat === 1 ? "first" : ""}">
+                    ${String(peringkat).padStart(2, "0")}
+                </span>
+            </div>
 
             <div class="destination-info">
                 <span class="destination-category">
-                    ${escapeHTML(tempat.kategori)}
+                    ${escapeHTML(tempat.kategori || "Destinasi Wisata")}
                 </span>
 
                 <h3>${escapeHTML(tempat.nama)}</h3>
 
                 <div class="destination-meta">
                     <span class="destination-rating">
-                        ★ ${Number(tempat.rating_tempat).toFixed(1)}
+                        ★ ${Number.isFinite(rating) ? rating.toFixed(1) : "-"}
                     </span>
 
                     <span>
-                        ${Number(tempat.jumlah_penilaian).toLocaleString("id-ID")}
-                        penilaian
+                        ${Number.isFinite(jumlahPenilaian)
+                            ? jumlahPenilaian.toLocaleString("id-ID")
+                            : "0"} penilaian
                     </span>
-                </div>
-
-                <div class="destination-count">
-                    Popular destination in Yogyakarta
                 </div>
             </div>
         `;
